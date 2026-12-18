@@ -85,3 +85,34 @@ Not every developer wants to publish a Docker image just to run a benchmark. Cru
 ## Status
 
 **Active Architecture & Planning Phase.** Tech stack selection and Phase 1 core orchestrator scaffolding are currently underway.
+
+---
+
+## Local Setup (Phase 1)
+
+Prerequisites: Docker Desktop, or Docker Engine with Compose v2. Everything compiles inside containers, so local Java, Go, Node, and `protoc` installations are not required.
+
+```bash
+cp .env.example .env   # optional: change ports or local credentials
+docker compose up --build
+```
+
+| Service | Local URL |
+| --- | --- |
+| Workbench UI | http://localhost:3000 |
+| Control plane health | http://localhost:8080/api/health |
+| gRPC orchestrator | `localhost:50051` (reflection + health enabled) |
+| Demo target | http://localhost:8081/health |
+| PostgreSQL | `localhost:5432` |
+
+The UI proxies `/api` to the control plane in both Vite dev and the production Nginx container, so the workbench needs no CORS configuration.
+
+### Local development (outside Docker)
+
+- **API:** `cd services/api && ./mvnw spring-boot:run` (needs PostgreSQL on `localhost:5432`).
+- **Web:** `cd apps/web && npm install && npm run dev` (proxies `/api` to `localhost:8080`).
+- **Orchestrator:** `cd services/orchestrator && make proto && go run ./cmd/orchestrator` (needs Docker socket access).
+
+Regenerate Go stubs with `cd services/orchestrator && make proto`; it runs in Docker and needs no local `protoc`. Maven regenerates Java stubs from `proto/orchestrator.proto` on every build.
+
+Stop with `docker compose down`; add `-v` to delete PostgreSQL data.

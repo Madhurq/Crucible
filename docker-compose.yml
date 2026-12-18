@@ -1,0 +1,90 @@
+name: crucible
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-crucible}
+      POSTGRES_USER: ${POSTGRES_USER:-crucible}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-crucible}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - crucible-net
+
+  orchestrator:
+    build:
+      context: .
+      dockerfile: services/orchestrator/Dockerfile
+      args:
+        VERSION: ${CRUCIBLE_VERSION:-0.1.0}
+    restart: unless-stopped
+    environment:
+      GRPC_PORT: "50051"
+      DOCKER_HOST: "unix:///var/run/docker.sock"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "${ORCHESTRATOR_PORT:-50051}:50051"
+    networks:
+      - crucible-net
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_URL: "jdbc:postgresql://postgres:5432/${POSTGRES_DB:-crucible}"
+      DB_USER: ${POSTGRES_USER:-crucible}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-crucible}
+      ORCHESTRATOR_TARGET: "static://orchestrator:50051"
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      orchestrator:
+        condition: service_started
+    networks:
+      - crucible-net
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    depends_on:
+      api:
+        condition: service_started
+    networks:
+      - crucible-net
+
+  demo-api:
+    build:
+      context: .
+      dockerfile: targets/demo-api/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${DEMO_API_PORT:-8081}:8080"
+    networks:
+      - crucible-net
+
+volumes:
+  postgres-data:
+
+networks:
+  crucible-net:
+    name: crucible-net
+    driver: bridge

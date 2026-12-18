@@ -1,0 +1,13 @@
+.git
+.env
+README.md
+**/node_modules
+**/dist
+**/target
+**/*.log
+**/.DS_Store
+**/Thumbs.db
+.idea
+.vscode
+services/orchestrator/bin
+services/orchestrator/gen

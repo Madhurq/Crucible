@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package crucible.orchestrator.v1;
+
+option go_package = "github.com/crucible/crucible/services/orchestrator/gen/orchestratorpb;orchestratorpb";
+option java_multiple_files = true;
+option java_package = "dev.crucible.api.grpc";
+option java_outer_classname = "OrchestratorProto";
+
+service OrchestratorService {
+  rpc CheckEngineHealth(HealthRequest) returns (HealthResponse);
+  rpc StreamEnginePulse(PulseRequest) returns (stream PulseEvent);
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  bool healthy = 1;
+  string docker_version = 2;
+  int32 running_containers = 3;
+  string orchestrator_version = 4;
+  string error_message = 5;
+}
+
+message PulseRequest {}
+
+message PulseEvent {
+  string timestamp = 1; // RFC 3339
+  int32 active_containers = 2;
+}

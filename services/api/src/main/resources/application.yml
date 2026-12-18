@@ -1,0 +1,29 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: crucible-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/crucible}
+    username: ${DB_USER:crucible}
+    password: ${DB_PASSWORD:crucible}
+    hikari:
+      connection-timeout: 3000
+      validation-timeout: 2000
+  jdbc:
+    template:
+      query-timeout: 3s
+  grpc:
+    client:
+      channel:
+        orchestrator:
+          target: ${ORCHESTRATOR_TARGET:static://localhost:50051}
+          ssl:
+            enabled: false # Plaintext HTTP/2 inside the private compose network.
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
