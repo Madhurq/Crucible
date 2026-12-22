@@ -5,6 +5,9 @@ import dev.crucible.api.grpc.HealthResponse;
 import dev.crucible.api.grpc.OrchestratorServiceGrpc;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class HealthController {
 
     private static final Logger log = LoggerFactory.getLogger(HealthController.class);
-    private static final long ORCHESTRATOR_TIMEOUT_SECONDS = 2;
+    private static final long ORCHESTRATOR_TIMEOUT_SECONDS = 3;
 
     private final JdbcTemplate jdbcTemplate;
     private final OrchestratorServiceGrpc.OrchestratorServiceBlockingStub orchestrator;
@@ -31,8 +34,16 @@ public class HealthController {
 
     @GetMapping("/health")
     public HealthReport health() {
-        DatabaseHealth postgres = checkPostgres();
-        OrchestratorHealth orchestratorHealth = checkOrchestrator();
+        DatabaseHealth postgres;
+        OrchestratorHealth orchestratorHealth;
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            CompletableFuture<DatabaseHealth> postgresFuture =
+                    CompletableFuture.supplyAsync(this::checkPostgres, executor);
+            CompletableFuture<OrchestratorHealth> orchestratorFuture =
+                    CompletableFuture.supplyAsync(this::checkOrchestrator, executor);
+            postgres = postgresFuture.join();
+            orchestratorHealth = orchestratorFuture.join();
+        }
         boolean healthy = "UP".equals(postgres.status())
                 && "UP".equals(orchestratorHealth.status())
                 && "UP".equals(orchestratorHealth.dockerStatus());

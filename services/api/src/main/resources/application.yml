@@ -1,9 +1,12 @@
 server:
   port: 8080
+  shutdown: graceful
 
 spring:
   application:
     name: crucible-api
+  lifecycle:
+    timeout-per-shutdown-phase: 10s
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/crucible}
     username: ${DB_USER:crucible}
@@ -18,9 +21,13 @@ spring:
     client:
       channel:
         orchestrator:
-          target: ${ORCHESTRATOR_TARGET:static://localhost:50051}
+          target: ${ORCHESTRATOR_TARGET:dns:///orchestrator:50051}
           ssl:
             enabled: false # Plaintext HTTP/2 inside the private compose network.
+          keepalive:
+            time: 30s
+            timeout: 10s
+            without-calls: true
 
 management:
   endpoints:

@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/moby/moby/client"
@@ -12,21 +13,30 @@ import (
 )
 
 const (
-	dockerTimeout = 3 * time.Second
+	dockerTimeout = 2 * time.Second
 	pulseInterval = 2 * time.Second
 )
 
+type dockerClient interface {
+	Info(context.Context, client.InfoOptions) (client.SystemInfoResult, error)
+	ContainerList(context.Context, client.ContainerListOptions) (client.ContainerListResult, error)
+}
+
 type Server struct {
 	orchestratorpb.UnimplementedOrchestratorServiceServer
-	docker  *client.Client
-	version string
+	shutdownCtx context.Context
+	docker      dockerClient
+	version     string
 }
 
-func New(docker *client.Client, version string) *Server {
-	return &Server{docker: docker, version: version}
+func New(shutdownCtx context.Context, docker dockerClient, version string) *Server {
+	if shutdownCtx == nil {
+		shutdownCtx = context.Background()
+	}
+	return &Server{shutdownCtx: shutdownCtx, docker: docker, version: version}
 }
 
-func runningCount(ctx context.Context, docker *client.Client) (int32, error) {
+func runningCount(ctx context.Context, docker dockerClient) (int32, error) {
 	ctx, cancel := context.WithTimeout(ctx, dockerTimeout)
 	defer cancel()
 
@@ -45,10 +55,6 @@ func (s *Server) CheckEngineHealth(ctx context.Context, _ *orchestratorpb.Health
 	ctx, cancel := context.WithTimeout(ctx, dockerTimeout)
 	defer cancel()
 
-	if _, err := s.docker.Ping(ctx, client.PingOptions{}); err != nil {
-		resp.ErrorMessage = err.Error()
-		return resp, nil
-	}
 	info, err := s.docker.Info(ctx, client.InfoOptions{})
 	if err != nil {
 		resp.ErrorMessage = err.Error()
@@ -69,12 +75,25 @@ func (s *Server) CheckEngineHealth(ctx context.Context, _ *orchestratorpb.Health
 }
 
 func (s *Server) StreamEnginePulse(_ *orchestratorpb.PulseRequest, stream orchestratorpb.OrchestratorService_StreamEnginePulseServer) error {
+	ctx, cancel := context.WithCancel(stream.Context())
+	defer cancel()
+	stop := context.AfterFunc(s.shutdownCtx, cancel)
+	defer stop()
 	ticker := time.NewTicker(pulseInterval)
 	defer ticker.Stop()
 
 	send := func() error {
-		active, err := runningCount(stream.Context(), s.docker)
+		if s.shutdownCtx.Err() != nil {
+			return status.Error(codes.Unavailable, "orchestrator shutting down")
+		}
+		active, err := runningCount(ctx, s.docker)
+		if s.shutdownCtx.Err() != nil {
+			return status.Error(codes.Unavailable, "orchestrator shutting down")
+		}
 		if err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				return status.FromContextError(err).Err()
+			}
 			return status.Errorf(codes.Unavailable, "list containers: %v", err)
 		}
 		return stream.Send(&orchestratorpb.PulseEvent{
@@ -88,8 +107,10 @@ func (s *Server) StreamEnginePulse(_ *orchestratorpb.PulseRequest, stream orches
 	}
 	for {
 		select {
+		case <-s.shutdownCtx.Done():
+			return status.Error(codes.Unavailable, "orchestrator shutting down")
 		case <-stream.Context().Done():
-			return stream.Context().Err()
+			return status.FromContextError(stream.Context().Err()).Err()
 		case <-ticker.C:
 			if err := send(); err != nil {
 				return err
