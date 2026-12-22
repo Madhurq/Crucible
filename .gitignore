@@ -42,3 +42,12 @@ pnpm-debug.log*
 # OS
 .DS_Store
 Thumbs.db
+
+.vitest/
+
+# Local tooling
+.github/modernize/
+
+# Host-built Go binaries
+/services/orchestrator/orchestrator
+/targets/demo-api/demo-api

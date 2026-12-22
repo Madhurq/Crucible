@@ -1,6 +1,9 @@
 .git
 .env
 README.md
+docs/
+.agent/
+.github/
 **/node_modules
 **/dist
 **/target

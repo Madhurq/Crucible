@@ -5,7 +5,7 @@ VERSION ?= 0.1.0
 
 # Regenerate Go gRPC stubs via Docker (no local protoc required).
 proto:
-	docker run --rm -v "$(CURDIR)/../..:/src" -w /src/services/orchestrator golang:1.27-alpine \
+	docker run --rm -v "$(CURDIR)/../..:/src" -w /src/services/orchestrator golang:1.26-alpine \
 		sh -c "apk add --no-cache protobuf >/dev/null && sh scripts/gen-proto.sh"
 
 # Same as `proto`, for hosts that already have protoc installed.
