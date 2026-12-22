@@ -107,7 +107,11 @@ export function SystemHealth({ data, error, loading, lastUpdated, onRefresh }: S
 
         <HealthCard title="Go Orchestrator" subtitle="gRPC · CheckEngineHealth" status={orchestratorStatus}>
           <p className="text-sm text-zinc-400">
-            {data ? 'Health RPC reachable' : 'Probe unavailable'}
+            {orchestratorStatus === 'UP'
+              ? 'Health RPC reachable'
+              : orchestratorStatus === 'DOWN'
+                ? 'Health RPC unreachable'
+                : 'Probe unavailable'}
           </p>
           <div className="mt-3 flex items-center gap-2 font-mono text-[11px] text-zinc-500">
             {orchestrator?.orchestratorVersion ? (
@@ -126,7 +130,7 @@ export function SystemHealth({ data, error, loading, lastUpdated, onRefresh }: S
           <div className="flex items-end justify-between gap-3">
             <div>
               <p className="text-3xl font-semibold tabular-nums tracking-tight text-zinc-50">
-                {data ? orchestrator?.runningContainers : '—'}
+                {dockerStatus === 'UP' && orchestrator ? orchestrator.runningContainers : '—'}
               </p>
               <p className="text-xs text-zinc-500">running containers</p>
             </div>

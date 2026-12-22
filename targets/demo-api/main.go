@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"runtime"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -35,7 +39,7 @@ func queryInt(r *http.Request, key string, fallback, max int) int {
 	return n
 }
 
-func main() {
+func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -48,24 +52,39 @@ func main() {
 
 	mux.HandleFunc("GET /slow", func(w http.ResponseWriter, r *http.Request) {
 		ms := queryInt(r, "ms", 500, 10000)
-		time.Sleep(time.Duration(ms) * time.Millisecond)
+		timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-r.Context().Done():
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"slept_ms": ms})
 	})
 
 	mux.HandleFunc("GET /cpu-burn", func(w http.ResponseWriter, r *http.Request) {
 		ms := queryInt(r, "ms", 200, 10000)
 		deadline := time.Now().Add(time.Duration(ms) * time.Millisecond)
-		var acc uint64
+		var iterations uint64
 		for time.Now().Before(deadline) {
-			for i := uint64(1); i <= 100_000; i++ {
-				acc += i
+			select {
+			case <-r.Context().Done():
+				return
+			default:
+			}
+			for i := 0; i < 100_000; i++ {
+				iterations++
 			}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"burned_ms": ms, "iterations": acc})
+		writeJSON(w, http.StatusOK, map[string]any{"burned_ms": ms, "iterations": iterations})
 	})
 
 	mux.HandleFunc("POST /mem-leak", func(w http.ResponseWriter, r *http.Request) {
 		mb := queryInt(r, "mb", 10, 1024)
+		if mb == 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "mb must be at least 1"})
+			return
+		}
 		buf := make([]byte, mb<<20)
 		for i := 0; i < len(buf); i += 4096 {
 			buf[i] = 1 // Touch each page so the memory is actually committed.
@@ -87,10 +106,42 @@ func main() {
 		writeJSON(w, http.StatusOK, map[string]any{"retained_mb": 0, "reset": true})
 	})
 
+	return mux
+}
+
+func main() {
+	mux := newMux()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	shutdownDone := make(chan struct{})
+	go func() {
+		defer close(shutdownDone)
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			log.Printf("graceful shutdown failed: %v", err)
+			_ = srv.Close()
+		}
+	}()
+
 	log.Printf("demo-api listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatalf("server error: %v", err)
+	}
+	<-shutdownDone
 }

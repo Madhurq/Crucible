@@ -1,8 +1,9 @@
 import type { Status } from '../api'
 
-type BadgeStatus = Status | 'CHECKING'
+type BadgeStatus = Status | 'CHECKING' | 'DEGRADED'
 
 const badgeStyles: Record<BadgeStatus, string> = {
+  DEGRADED: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
   UP: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300',
   DOWN: 'border-rose-400/30 bg-rose-400/10 text-rose-300',
   UNKNOWN: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
@@ -10,6 +11,7 @@ const badgeStyles: Record<BadgeStatus, string> = {
 }
 
 const dotStyles: Record<BadgeStatus, string> = {
+  DEGRADED: 'bg-amber-400',
   UP: 'bg-emerald-400',
   DOWN: 'bg-rose-400',
   UNKNOWN: 'bg-amber-400',

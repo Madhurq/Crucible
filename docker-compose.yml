@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-crucible}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-crucible}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -34,7 +34,17 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
-      - "${ORCHESTRATOR_PORT:-50051}:50051"
+      - "127.0.0.1:${ORCHESTRATOR_PORT:-50051}:50051"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "orchestrator", "--healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 3s
     networks:
       - crucible-net
 
@@ -47,14 +57,20 @@ services:
       DB_URL: "jdbc:postgresql://postgres:5432/${POSTGRES_DB:-crucible}"
       DB_USER: ${POSTGRES_USER:-crucible}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-crucible}
-      ORCHESTRATOR_TARGET: "static://orchestrator:50051"
+      ORCHESTRATOR_TARGET: "dns:///orchestrator:50051"
     ports:
-      - "${API_PORT:-8080}:8080"
+      - "127.0.0.1:${API_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
       orchestrator:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     networks:
       - crucible-net
 
@@ -64,10 +80,16 @@ services:
       dockerfile: apps/web/Dockerfile
     restart: unless-stopped
     ports:
-      - "${WEB_PORT:-3000}:80"
+      - "127.0.0.1:${WEB_PORT:-3000}:80"
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
     networks:
       - crucible-net
 
@@ -77,7 +99,10 @@ services:
       dockerfile: targets/demo-api/Dockerfile
     restart: unless-stopped
     ports:
-      - "${DEMO_API_PORT:-8081}:8080"
+      - "127.0.0.1:${DEMO_API_PORT:-8081}:8080"
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
     networks:
       - crucible-net
 
