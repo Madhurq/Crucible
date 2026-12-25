@@ -1,21 +1,126 @@
 @import "tailwindcss";
 
+/* Class-based dark variant (toggled on the landing root, light is default) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* CrucibleRig instrument theming: white steel in light mode, graphite in dark */
+.rig-theme {
+  --rig-line-strong: rgba(24, 24, 27, 0.65);
+  --rig-line-mid: rgba(24, 24, 27, 0.35);
+  --rig-line-faint: rgba(24, 24, 27, 0.16);
+  --rig-steel-lo: #a1a1aa;
+  --rig-steel-hi: #fafafa;
+  --rig-steel-lo2: #d4d4d8;
+  --rig-graphite-1: #f4f4f5;
+  --rig-graphite-2: #d4d4d8;
+  --rig-graphite-3: #a1a1aa;
+  --rig-bowl-in: #d4d4d8;
+  --rig-dark-fill: #e4e4e7;
+  --rig-bolt: #fafafa;
+  --rig-shade: rgba(24, 24, 27, 0.22);
+  --rig-dust: rgba(82, 82, 91, 0.5);
+  --rig-ghost: rgba(234, 88, 12, 0.26);
+  --rig-heat: rgba(234, 88, 12, 0.55);
+}
+
+.dark .rig-theme {
+  --rig-line-strong: rgba(255, 255, 255, 0.32);
+  --rig-line-mid: rgba(255, 255, 255, 0.22);
+  --rig-line-faint: rgba(255, 255, 255, 0.12);
+  --rig-steel-lo: #3f3f46;
+  --rig-steel-hi: #71717a;
+  --rig-steel-lo2: #27272a;
+  --rig-graphite-1: #27272a;
+  --rig-graphite-2: #18181b;
+  --rig-graphite-3: #101012;
+  --rig-bowl-in: #0c0c0e;
+  --rig-dark-fill: #18181b;
+  --rig-bolt: #09090b;
+  --rig-shade: rgba(255, 255, 255, 0.28);
+  --rig-dust: rgba(212, 212, 216, 0.45);
+  --rig-ghost: rgba(245, 158, 11, 0.16);
+  --rig-heat: rgba(245, 158, 11, 0.6);
+}
+
+@theme {
+  --font-display: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-hand: "Caveat", cursive;
+  --color-obsidian: #09090b;
+  --color-graphite: #111114;
+  --color-molten: #f59e0b;
+  --color-ember: #ea580c;
+}
+
 :root {
-  color-scheme: dark;
+  /* LandingPage sets the exact scheme inline per theme; this is the fallback. */
+  color-scheme: light dark;
+  --page-bg: #09090b;
+  --sb-track: #09090b;
+  --sb-thumb: #27272a;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background-color: #09090b;
+  background-color: var(--page-bg);
   color: #f4f4f5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 ::selection {
-  background: rgb(251 191 36 / 0.25);
+  background: rgb(245 158 11 / 0.35);
+  color: #fff7ed;
+}
+
+/* Slim, unobtrusive scrollbar (track/thumb follow the landing theme) */
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-track { background: var(--sb-track); }
+::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 8px; border: 2px solid var(--sb-track); }
+
+/* Blueprint grid overlay for photographic fields */
+.blueprint-grid {
+  background-image:
+    linear-gradient(rgba(24, 24, 27, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(24, 24, 27, 0.07) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+.dark .blueprint-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+}
+
+/* Balanced heading wraps; visible keyboard focus everywhere */
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 3px;
+}
+
+/* Lenis recommended styles */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
