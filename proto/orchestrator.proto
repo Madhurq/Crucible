@@ -10,6 +10,9 @@ option java_outer_classname = "OrchestratorProto";
 service OrchestratorService {
   rpc CheckEngineHealth(HealthRequest) returns (HealthResponse);
   rpc StreamEnginePulse(PulseRequest) returns (stream PulseEvent);
+  rpc StartTestRun(TestRunRequest) returns (stream RunEvent);
+  rpc CancelRun(CancelRunRequest) returns (CancelRunResponse);
+  rpc ListEngines(ListEnginesRequest) returns (ListEnginesResponse);
 }
 
 message HealthRequest {}
@@ -27,4 +30,42 @@ message PulseRequest {}
 message PulseEvent {
   string timestamp = 1; // RFC 3339
   int32 active_containers = 2;
+}
+
+message TestRunRequest {
+  string run_id = 1;
+  string test_type = 2; // SMOKE | LOAD | STRESS | SPIKE | SOAK
+  string engine = 3;
+  string target_url = 4;
+  string config_json = 5;
+}
+
+message RunEvent {
+  string run_id = 1;
+  string stage = 2; // PROVISIONING | RUNNING | TEARDOWN | COMPLETED | FAILED | CANCELLED
+  string log_line = 3;
+  string summary_json = 4;
+  string error_message = 5;
+  string timestamp = 6; // RFC 3339
+}
+
+message CancelRunRequest {
+  string run_id = 1;
+}
+
+message CancelRunResponse {
+  bool cancelled = 1;
+  string message = 2;
+}
+
+message ListEnginesRequest {}
+
+message EngineInfo {
+  string name = 1;
+  string default_image = 2;
+  repeated string supported_test_types = 3;
+}
+
+message ListEnginesResponse {
+  repeated EngineInfo engines = 1;
 }
