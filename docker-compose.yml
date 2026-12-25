@@ -31,6 +31,7 @@ services:
     environment:
       GRPC_PORT: "50051"
       DOCKER_HOST: "unix:///var/run/docker.sock"
+      CRUCIBLE_DOCKER_NETWORK: "crucible-net"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     ports:

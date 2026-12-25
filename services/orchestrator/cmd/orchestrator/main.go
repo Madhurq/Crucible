@@ -24,6 +24,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/crucible/crucible/services/orchestrator/gen/orchestratorpb"
+	"github.com/crucible/crucible/services/orchestrator/internal/engine"
 	"github.com/crucible/crucible/services/orchestrator/internal/orchestrator"
 )
 
@@ -31,6 +32,7 @@ const (
 	maxConcurrentStreams = 64
 	gracefulStopTimeout  = 5 * time.Second
 	healthcheckTimeout   = 3 * time.Second
+	orphanSweepTimeout   = 10 * time.Second
 )
 
 var version = "0.1.0"
@@ -61,6 +63,14 @@ func run() error {
 	}
 	defer dockerClient.Close()
 
+	registry := engine.NewRegistry()
+	executor := engine.NewExecutor(dockerClient, registry, os.Getenv("CRUCIBLE_DOCKER_NETWORK"), ctx)
+	sweepCtx, cancelSweep := context.WithTimeout(ctx, orphanSweepTimeout)
+	if err := executor.SweepOrphans(sweepCtx); err != nil {
+		slog.Warn("orphan container sweep failed", "error", err)
+	}
+	cancelSweep()
+
 	port := grpcPort()
 	lis, err := net.Listen("tcp", ":"+port)
 	if err != nil {
@@ -73,7 +83,8 @@ func run() error {
 		grpc.UnaryInterceptor(recoverUnary),
 		grpc.StreamInterceptor(recoverStream),
 	)
-	orchestratorpb.RegisterOrchestratorServiceServer(srv, orchestrator.New(ctx, dockerClient, version))
+	server := orchestrator.New(ctx, dockerClient, version).WithRuns(registry, executor)
+	orchestratorpb.RegisterOrchestratorServiceServer(srv, server)
 
 	healthSrv := health.NewServer()
 	healthSrv.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)

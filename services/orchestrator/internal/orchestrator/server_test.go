@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/crucible/crucible/services/orchestrator/gen/orchestratorpb"
+	"github.com/crucible/crucible/services/orchestrator/internal/engine"
 )
 
 type fakeDocker struct {
@@ -190,5 +191,92 @@ func TestShutdownCancelsDockerCall(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("Docker call did not stop")
+	}
+}
+
+type runStream struct {
+	grpc.ServerStream
+	ctx    context.Context
+	events []*orchestratorpb.RunEvent
+}
+
+func (s *runStream) Context() context.Context { return s.ctx }
+func (s *runStream) Send(event *orchestratorpb.RunEvent) error {
+	s.events = append(s.events, event)
+	return nil
+}
+
+func TestListEngines(t *testing.T) {
+	server := New(context.Background(), &fakeDocker{}, "test")
+	resp, err := server.ListEngines(context.Background(), &orchestratorpb.ListEnginesRequest{})
+	if err != nil {
+		t.Fatalf("ListEngines: %v", err)
+	}
+	if len(resp.GetEngines()) != 2 {
+		t.Fatalf("engines = %+v", resp.GetEngines())
+	}
+	hurl := resp.GetEngines()[0]
+	if hurl.GetName() != "hurl" || hurl.GetDefaultImage() != "ghcr.io/orange-opensource/hurl:latest" || len(hurl.GetSupportedTestTypes()) != 1 || hurl.GetSupportedTestTypes()[0] != "SMOKE" {
+		t.Fatalf("hurl info = %+v", hurl)
+	}
+	k6 := resp.GetEngines()[1]
+	if k6.GetName() != "k6" || k6.GetDefaultImage() != "grafana/k6:2.4.0" {
+		t.Fatalf("k6 info = %+v", k6)
+	}
+	wantTypes := []string{"LOAD", "STRESS", "SPIKE", "SOAK"}
+	gotTypes := k6.GetSupportedTestTypes()
+	if len(gotTypes) != len(wantTypes) {
+		t.Fatalf("k6 types = %v", gotTypes)
+	}
+	for i := range wantTypes {
+		if gotTypes[i] != wantTypes[i] {
+			t.Fatalf("k6 types = %v, want %v", gotTypes, wantTypes)
+		}
+	}
+}
+
+func TestRunRPCsRequireExecutor(t *testing.T) {
+	server := New(context.Background(), &fakeDocker{}, "test")
+	stream := &runStream{ctx: context.Background()}
+	err := server.StartTestRun(&orchestratorpb.TestRunRequest{RunId: "r"}, stream)
+	if status.Code(err) != codes.Unimplemented {
+		t.Fatalf("StartTestRun error = %v, want Unimplemented", err)
+	}
+	_, err = server.CancelRun(context.Background(), &orchestratorpb.CancelRunRequest{RunId: "r"})
+	if status.Code(err) != codes.Unimplemented {
+		t.Fatalf("CancelRun error = %v, want Unimplemented", err)
+	}
+}
+
+func TestRunRPCValidation(t *testing.T) {
+	registry := engine.NewRegistry()
+	executor := engine.NewExecutor(nil, registry, "", context.Background())
+	server := New(context.Background(), &fakeDocker{}, "test").WithRuns(registry, executor)
+
+	stream := &runStream{ctx: context.Background()}
+	err := server.StartTestRun(&orchestratorpb.TestRunRequest{
+		RunId:      "run-1",
+		TestType:   "SMOKE",
+		Engine:     "missing",
+		TargetUrl:  "http://demo-api:8080",
+		ConfigJson: `{"checks":[{"path":"/health"}]}`,
+	}, stream)
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("StartTestRun error = %v, want InvalidArgument", err)
+	}
+	if len(stream.events) != 0 {
+		t.Fatalf("events = %+v", stream.events)
+	}
+
+	_, err = server.CancelRun(context.Background(), &orchestratorpb.CancelRunRequest{})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("CancelRun empty error = %v, want InvalidArgument", err)
+	}
+	resp, err := server.CancelRun(context.Background(), &orchestratorpb.CancelRunRequest{RunId: "missing"})
+	if err != nil {
+		t.Fatalf("CancelRun missing: %v", err)
+	}
+	if resp.GetCancelled() || resp.GetMessage() == "" {
+		t.Fatalf("CancelRun missing response = %+v", resp)
 	}
 }
